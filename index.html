@@ -969,4 +969,97 @@
   </footer>
 
 </body>
+  <!-- Google Sheets Auto-Feed Script -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <script>
+    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSTN06cWjIbBi2g3ER0ZidcgQ5gh22NAjlH2iop9keA6qLTToYF7xgwL7DycoxcCwPlPAONNeP5Euul/pub?output=csv";
+
+    function extractDriveId(rawUrl) {
+      if (!rawUrl) return null;
+      const url = rawUrl.trim();
+      const fileMatch = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+      if (fileMatch && fileMatch[1]) return fileMatch[1];
+      const idParamMatch = url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (idParamMatch && idParamMatch[1]) return idParamMatch[1];
+      return null;
+    }
+
+    function formatImageUrl(rawUrl) {
+      if (!rawUrl) return { primary: "", fallback: "" };
+      const url = rawUrl.trim();
+      const driveId = extractDriveId(url);
+      if (driveId) {
+        return {
+          primary: `https://lh3.googleusercontent.com/d/${driveId}`,
+          fallback: `https://drive.google.com/uc?export=view&id=${driveId}`
+        };
+      }
+      return { primary: url, fallback: "" };
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    Papa.parse(SHEET_CSV_URL, {
+      download: true,
+      header: true,
+      skipEmptyLines: true,
+      transformHeader: (header) => header.trim().toLowerCase(),
+      complete: function(results) {
+        const gallery = document.getElementById("dynamic-gallery");
+        if (!gallery) return;
+        gallery.innerHTML = "";
+
+        results.data.forEach((row) => {
+          const code = escapeHtml((row.code || "").trim());
+          const caption = escapeHtml((row.caption || "").trim());
+          const { primary, fallback } = formatImageUrl(row.image);
+          const size = (row.size || "square").toLowerCase().trim();
+
+          if (!primary) return;
+
+          let colSpan = "md:col-span-4";
+          let aspect = "aspect-square";
+
+          if (size === "wide") {
+            colSpan = "md:col-span-7";
+            aspect = "aspect-[16/10]";
+          } else if (size === "medium") {
+            colSpan = "md:col-span-5";
+            aspect = "aspect-[4/3]";
+          }
+
+          const fallbackAttr = fallback
+            ? `data-fallback="${escapeHtml(fallback)}" onerror="if (!this.dataset.tried && this.dataset.fallback) { this.dataset.tried = '1'; this.src = this.dataset.fallback; }"`
+            : "";
+
+          const cardHTML = `
+            <div class="${colSpan} space-y-2">
+              <div class="gallery-frame border border-rule p-2 bg-[#FAF9F6]">
+                <div class="${aspect} overflow-hidden bg-stone-100">
+                  <img src="${escapeHtml(primary)}" ${fallbackAttr} alt="${caption}" class="w-full h-full object-cover" loading="lazy" />
+                </div>
+              </div>
+              <div class="flex justify-between text-[11px] text-stone-500 pt-1 gap-4">
+                <span class="font-serif-exhibit italic">${caption}</span>
+                <span class="font-mono text-[10px] text-stone-400 shrink-0">${code}</span>
+              </div>
+            </div>
+          `;
+          gallery.insertAdjacentHTML("beforeend", cardHTML);
+        });
+      },
+      error: function() {
+        const gallery = document.getElementById("dynamic-gallery");
+        if (gallery) {
+          gallery.innerHTML = `<p class="text-xs text-stone-500 font-mono col-span-12">Gagal memuatkan suapan CSV. Sila semak pautan penerbitan Google Sheet.</p>`;
+        }
+      }
+    });
+  </script>
 </html>
